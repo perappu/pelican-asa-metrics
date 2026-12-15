@@ -1,0 +1,13 @@
+BASE_URL=''
+API_TOKEN=''
+
+[servers]
+[servers.1]
+name = ''
+uuid = ''
+[servers.2]
+name = ''
+uuid = ''
+[servers.3]
+name = ''
+uuid = ''
