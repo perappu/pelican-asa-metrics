@@ -145,6 +145,6 @@ func main() {
 	reg.MustRegister(NewAsaCollector(config))
 
 	http.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	log.Info("Beginning to serve on port :6969")
+	log.Info("Beginning to serve on port :" + strconv.Itoa(*port))
 	log.Fatal(http.ListenAndServe(":"+strconv.Itoa(*port), nil))
 }
