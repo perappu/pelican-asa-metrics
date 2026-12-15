@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -128,10 +129,13 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 }
 
 func main() {
-	f := "config.toml"
-	log.Info(f)
+	config_file := flag.String("config", "/etc/prometheus-asa-metrics/config.toml", "config file")
+	port := flag.Int("port", 6969, "port")
+
+	flag.Parse()
+
 	var config Config
-	_, err := toml.DecodeFile(f, &config)
+	_, err := toml.DecodeFile(*config_file, &config)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -142,5 +146,5 @@ func main() {
 
 	http.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 	log.Info("Beginning to serve on port :6969")
-	log.Fatal(http.ListenAndServe(":6969", nil))
+	log.Fatal(http.ListenAndServe(":"+strconv.Itoa(*port), nil))
 }
