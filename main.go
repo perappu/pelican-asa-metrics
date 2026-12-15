@@ -107,7 +107,6 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 				metric := strings.Split(line, "=")
 				if len(metric) == 2 {
 					value, err := strconv.ParseFloat(metric[1], 64)
-					log.Info(value)
 					if err == nil {
 						switch metric[0] {
 						case "UptimeSeconds":
