@@ -109,12 +109,12 @@ func NewAsaCollector(config Config) *asaCollector {
 			[]string{"server_name", "server_uuid"}, nil,
 		),
 		gtMs: prometheus.NewDesc(
-			"pelican_asa_game_thread_seconds",
+			"pelican_asa_game_thread_milliseconds",
 			"average frame processing time in seconds",
 			[]string{"server_name", "server_uuid"}, nil,
 		),
 		gtMaxMs: prometheus.NewDesc(
-			"pelican_asa_game_thread_max_seconds",
+			"pelican_asa_game_thread_max_milliseconds",
 			"peak frame processing time in seconds",
 			[]string{"server_name", "server_uuid"}, nil,
 		),
@@ -169,7 +169,7 @@ func NewAsaCollector(config Config) *asaCollector {
 			[]string{"server_name", "server_uuid"}, nil,
 		),
 		gcMs: prometheus.NewDesc(
-			"pelican_asa_gc_seconds",
+			"pelican_asa_gc_milliseconds",
 			"time spent collecting garbage this tick",
 			[]string{"server_name", "server_uuid"}, nil,
 		),
@@ -221,7 +221,7 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 		is_up, err := collector.dockerClient.IsUp(server.Uuid)
 		if err != nil {
 			// panic to avoid crashing entirely
-			log.Panic(err)
+			log.Warn(err)
 		}
 		if !is_up {
 			// recognize server is down
@@ -234,12 +234,12 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 			// ServerMetrics file collection
 			listresponse, err := collector.client.ListFiles(server.Uuid, "ShooterGame/Saved/ServerMetrics")
 			if err != nil {
-				log.Panic(err)
+				log.Warn(err)
 			}
 			for _, file := range listresponse.Data {
 				fileresponse, err := collector.client.ReadFile(server.Uuid, "ShooterGame/Saved/ServerMetrics/"+file.Attributes.Name)
 				if err != nil {
-					log.Panic(err)
+					log.Warn(err)
 				}
 
 				for _, line := range strings.Split(string(fileresponse.content), "\n") {
@@ -266,14 +266,14 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 			// Docker Log collection
 			line, err := collector.dockerClient.FindLog(server.Uuid, "ServerPerf")
 			if err != nil {
-				log.Panic(err)
+				log.Warn(err)
 			}
 			// horrible but it works
 			pattern := `^(?P<header>.+:)(?:\s.?)fps=(?P<fps>-?\d+\Q.\E?\d*)(?:.*)gtMs=(?P<gtMs>-?\d+\Q.\E?\d*)(?:.*)gtMaxMs=(?P<gtMaxMs>-?\d+\Q.\E?\d*)(?:.*)gtCpuMs=(?P<gtCpuMs>-?\d+\Q.\E?\d*)(?:.*)offCpuPct=(?P<offCpuPct>-?\d+\Q.\E?\d*)(?:.*)boxIdlePct=(?P<boxIdlePct>-?\d+\Q.\E?\d*)(?:.*)procCores=(?P<procCores>-?\d+\Q.\E?\d*)(?:.*)otherCores=(?P<otherCores>-?\d+\Q.\E?\d*)(?:.*)conns=(?P<conns>-?\d+\Q.\E?\d*)(?:.*)npcActive=(?P<npcActive>-?\d+\Q.\E?\d*)(?:.*)npcActiveTamed=(?P<npcActiveTamed>-?\d+\Q.\E?\d*)(?:.*)npc=(?P<npc>-?\d+\Q.\E?\d*)(?:.*)structures=(?P<structures>-?\d+\Q.\E?\d*)(?:.*)hitches=(?P<hitches>-?\d+\Q.\E?\d*)(?:.*)gc=(?P<gc>-?\d+\Q.\E?\d*)(?:.*)gcMs=(?P<gcMs>-?\d+\Q.\E?\d*)(?:.*)saveMs=(?P<saveMs>-?\d+\Q.\E?\d*)(?:.*)hardFaultsPerSec=(?P<hardFaultsPerSec>-?\d+\Q.\E?\d*)(?:.*)outKBps=(?P<outKBps>-?\d+\Q.\E?\d*)(?:.*)$`
 			re := regexp.MustCompile(pattern)
 			match := re.FindStringSubmatch(line)
 			if match == nil {
-				log.Panic("Log line not found")
+				log.Warn("Log line not found")
 			} else {
 				// make array/map/whatever it is in golang with the named results
 				for i, name := range re.SubexpNames() {
