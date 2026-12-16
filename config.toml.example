@@ -1,5 +1,6 @@
-BASE_URL=''
-API_TOKEN=''
+baseUrl=''
+apiKey=''
+tailLength='5'
 
 [servers]
 [servers.1]

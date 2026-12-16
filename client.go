@@ -11,7 +11,7 @@ import (
 )
 
 type (
-	Client struct {
+	APIClient struct {
 		baseUrl string
 		apiKey  string
 		c       *http.Client
@@ -52,20 +52,21 @@ type (
 
 func (err *ErrorResponse) Error() string {
 	if err.ErrorCode == "" {
-		return fmt.Sprintf("%d API error: %s", err.StatusCode, err.Message)
+		return fmt.Sprintf("API error: %s", err.Message)
 	}
-	return fmt.Sprintf("%d (%s) API error: %s", err.StatusCode, err.ErrorCode, err.Message)
+	return fmt.Sprintf("API error: %s", err.Message)
 }
 
-func NewClient(baseUrl string, apiKey string, c *http.Client) *Client {
-	return &Client{
+func NewAPIClient(baseUrl string, apiKey string, c *http.Client) *APIClient {
+	return &APIClient{
 		baseUrl: baseUrl,
 		apiKey:  apiKey,
 		c:       c,
 	}
 }
 
-func (c *Client) makeRequest(endpoint string, accept_type string, args url.Values, response *Response) error {
+// make an API request
+func (c *APIClient) makeRequest(endpoint string, accept_type string, args url.Values, response *Response) error {
 	u, err := url.Parse(c.baseUrl)
 	if err != nil {
 		return errors.WithMessagef(err, "URL parse failed")
@@ -95,21 +96,22 @@ func (c *Client) makeRequest(endpoint string, accept_type string, args url.Value
 		response.Body = body
 		return nil
 	case 400, 401, 403, 404, 500:
-		var errRes ErrorResponse
-		if err := json.NewDecoder(res.Body).Decode(&errRes); err != nil {
+		var errRes any
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			return errors.WithMessage(err, "reading body response")
+		}
+		if err := json.Unmarshal(body, &errRes); err != nil {
 			return errors.WithMessage(err, "deserializing error response")
 		}
-
-		if res.StatusCode == 401 || res.StatusCode == 403 {
-			errRes.StatusCode = res.StatusCode
-		}
-		return &errRes
+		return errors.New((fmt.Sprint(errRes)))
 	default:
 		return errors.Errorf("unexpected HTTP response status code: %d", res.StatusCode)
 	}
 }
 
-func (c *Client) ListFiles(uuid string, directory string) (ListResponse, error) {
+// list files at a location in the specified pelican server
+func (c *APIClient) ListFiles(uuid string, directory string) (ListResponse, error) {
 	args := make(url.Values)
 
 	args.Add("directory", directory)
@@ -127,7 +129,8 @@ func (c *Client) ListFiles(uuid string, directory string) (ListResponse, error) 
 	return fileResponse, nil
 }
 
-func (c *Client) ReadFile(uuid string, file string) (ReadResponse, error) {
+// read a file on the pelican server
+func (c *APIClient) ReadFile(uuid string, file string) (ReadResponse, error) {
 	args := make(url.Values)
 
 	args.Add("file", file)
