@@ -8,7 +8,7 @@ import (
 func (c *Config) listPlayers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	playerLists := make(map[string]PlayerList)
+	var playerLists []PlayerList
 
 	for _, server := range c.Servers {
 		// check if server is up with docker client
@@ -20,7 +20,7 @@ func (c *Config) listPlayers(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "error sending ListPlayers to rcon", http.StatusInternalServerError)
 				return
 			}
-			playerLists[server.Uuid] = PlayerList{Server: server.Uuid, Players: players}
+			playerLists = append(playerLists, PlayerList{Server: server.Uuid, Players: players})
 		}
 	}
 

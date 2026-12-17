@@ -15,8 +15,8 @@ type (
 		Uuid string `json:"uuid"`
 	}
 	PlayerList struct {
-		Server  string            `json:"server"`
-		Players map[string]Player `json:"players"`
+		Server  string   `json:"server"`
+		Players []Player `json:"players"`
 	}
 )
 
@@ -59,8 +59,8 @@ func (s *Server) sendRcon(command string) (string, error) {
 }
 
 // get players for a server
-func (s *Server) listPlayers() (map[string]Player, error) {
-	players := make(map[string]Player)
+func (s *Server) listPlayers() ([]Player, error) {
+	var players []Player
 
 	response, err := s.sendRcon("ListPlayers")
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Server) listPlayers() (map[string]Player, error) {
 		match := findNamedMatches(re, line)
 
 		if match != nil && match["num"] != "" {
-			players[match["num"]] = Player{Name: match["name"], Uuid: match["uuid"]}
+			players = append(players, Player{Name: match["name"], Uuid: match["uuid"]})
 		}
 	}
 
