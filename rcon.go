@@ -15,7 +15,7 @@ type (
 		Uuid string `json:"uuid"`
 	}
 	PlayerList struct {
-		Server  string   `json:"server"`
+		Server  string   `json:"server_uuid"`
 		Players []Player `json:"players"`
 	}
 )
