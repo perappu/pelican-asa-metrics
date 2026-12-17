@@ -18,9 +18,13 @@ import (
 
 // Pelican API client
 type (
+	// do not return the server struct in a response because it contains the rcon pass
 	Server struct {
-		Uuid string
-		Name string
+		Uuid     string
+		Name     string
+		RconUrl  string
+		RconPort string
+		RconPass string
 	}
 
 	Config struct {
@@ -28,6 +32,10 @@ type (
 		ApiKey     string
 		Servers    map[string]Server
 		TailLength string
+		Auth       struct {
+			Username string
+			Password string
+		}
 	}
 )
 
@@ -337,6 +345,8 @@ func main() {
 	reg.MustRegister(NewAsaCollector(config))
 
 	http.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	http.HandleFunc("/api/listplayers", config.basicAuth(config.listPlayers))
+
 	log.Info("Beginning to serve on port :" + strconv.Itoa(*port))
 	log.Fatal(http.ListenAndServe(":"+strconv.Itoa(*port), nil))
 }
