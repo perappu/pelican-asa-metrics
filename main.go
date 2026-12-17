@@ -345,7 +345,7 @@ func main() {
 	reg.MustRegister(NewAsaCollector(config))
 
 	http.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	http.HandleFunc("/api/listplayers", config.basicAuth(config.listPlayers))
+	http.HandleFunc("/api/listplayers", config.listPlayers)
 
 	log.Info("Beginning to serve on port :" + strconv.Itoa(*port))
 	log.Fatal(http.ListenAndServe(":"+strconv.Itoa(*port), nil))
