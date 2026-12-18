@@ -42,15 +42,15 @@ type (
 // Prometheus collector
 
 type asaCollector struct {
-	client        *APIClient
-	dockerClient  *DockerClient
-	config        Config
-	up            *prometheus.Desc
-	uptimeSeconds *prometheus.Desc
-	players       *prometheus.Desc
-	peakPlayers   *prometheus.Desc
-	playerHours   *prometheus.Desc
-	crashed       *prometheus.Desc
+	client       *APIClient
+	dockerClient *DockerClient
+	config       Config
+	up           *prometheus.Desc
+	//uptimeSeconds *prometheus.Desc
+	players     *prometheus.Desc
+	peakPlayers *prometheus.Desc
+	playerHours *prometheus.Desc
+	crashed     *prometheus.Desc
 	// below will need to be scraped from logs and not just ServerMetrics
 	fps     *prometheus.Desc
 	gtMs    *prometheus.Desc
@@ -72,6 +72,16 @@ type asaCollector struct {
 	// save ms seems to not be used
 	hardFaultsPerSec *prometheus.Desc
 	outKBps          *prometheus.Desc
+	// pelican server resources
+	memoryBytes      *prometheus.Desc
+	cpuAbsolute      *prometheus.Desc
+	diskBytes        *prometheus.Desc
+	networkRxBytes   *prometheus.Desc
+	networkTxBytes   *prometheus.Desc
+	diskIoReadBytes  *prometheus.Desc
+	diskIoWriteBytes *prometheus.Desc
+	// use the pelican uptime vs the ServerMetrics file uptime
+	uptimeSeconds *prometheus.Desc
 }
 
 func NewAsaCollector(config Config) *asaCollector {
@@ -83,11 +93,6 @@ func NewAsaCollector(config Config) *asaCollector {
 		up: prometheus.NewDesc(
 			"pelican_asa_up",
 			"Whether or not a server is up",
-			[]string{"server_name", "server_uuid"}, nil,
-		),
-		uptimeSeconds: prometheus.NewDesc(
-			"pelican_asa_uptime_seconds",
-			"The server uptime in seconds",
 			[]string{"server_name", "server_uuid"}, nil,
 		),
 		players: prometheus.NewDesc(
@@ -191,6 +196,47 @@ func NewAsaCollector(config Config) *asaCollector {
 			"current network out in kilobytes",
 			[]string{"server_name", "server_uuid"}, nil,
 		),
+		// Pelican Get Resources API metrics
+		memoryBytes: prometheus.NewDesc(
+			"pelican_asa_memory_bytes",
+			"The server memory consumption in bytes",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		cpuAbsolute: prometheus.NewDesc(
+			"pelican_asa_cpu_percent",
+			"The CPU consumption of the server",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		diskBytes: prometheus.NewDesc(
+			"pelican_asa_disk_bytes",
+			"The bytes stored on disk for the server",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		networkRxBytes: prometheus.NewDesc(
+			"pelican_asa_network_receive_bytes_total",
+			"The total incoming bytes",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		networkTxBytes: prometheus.NewDesc(
+			"pelican_asa_network_transmit_bytes_total",
+			"The total outgoing bytes",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		diskIoReadBytes: prometheus.NewDesc(
+			"pelican_asa_disk_read_bytes_total",
+			"The total bytes read from disk",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		diskIoWriteBytes: prometheus.NewDesc(
+			"pelican_asa_disk_write_bytes_total",
+			"The total bytes written to disk",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
+		uptimeSeconds: prometheus.NewDesc(
+			"pelican_asa_uptime_seconds",
+			"The server uptime in seconds",
+			[]string{"server_name", "server_uuid"}, nil,
+		),
 	}
 }
 
@@ -217,6 +263,13 @@ func (collector *asaCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.gcMs
 	ch <- collector.hardFaultsPerSec
 	ch <- collector.outKBps
+	ch <- collector.memoryBytes
+	ch <- collector.cpuAbsolute
+	ch <- collector.diskBytes
+	ch <- collector.networkRxBytes
+	ch <- collector.networkTxBytes
+	ch <- collector.diskIoReadBytes
+	ch <- collector.diskIoWriteBytes
 }
 
 // runs when /metrics is queried and spits out the current values
@@ -239,38 +292,6 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 			// recognize server is up
 			log.Info(server.Uuid + " is UP")
 			ch <- prometheus.MustNewConstMetric(collector.up, prometheus.CounterValue, 1, server.Name, server.Uuid)
-			// ServerMetrics file collection
-			listresponse, err := collector.client.ListFiles(server.Uuid, "ShooterGame/Saved/ServerMetrics")
-			if err != nil {
-				log.Warn(err)
-			}
-			for _, file := range listresponse.Data {
-				fileresponse, err := collector.client.ReadFile(server.Uuid, "ShooterGame/Saved/ServerMetrics/"+file.Attributes.Name)
-				if err != nil {
-					log.Warn(err)
-				}
-
-				for _, line := range strings.Split(string(fileresponse.content), "\n") {
-					metric := strings.Split(line, "=")
-					if len(metric) == 2 {
-						value, err := strconv.ParseFloat(metric[1], 64)
-						if err == nil {
-							switch metric[0] {
-							case "UptimeSeconds":
-								ch <- prometheus.MustNewConstMetric(collector.uptimeSeconds, prometheus.CounterValue, value, server.Name, server.Uuid)
-							case "Players":
-								ch <- prometheus.MustNewConstMetric(collector.players, prometheus.GaugeValue, value, server.Name, server.Uuid)
-							case "PeakPlayers":
-								ch <- prometheus.MustNewConstMetric(collector.peakPlayers, prometheus.CounterValue, value, server.Name, server.Uuid)
-							case "PlayerHours":
-								ch <- prometheus.MustNewConstMetric(collector.playerHours, prometheus.CounterValue, value, server.Name, server.Uuid)
-							case "Crashed":
-								ch <- prometheus.MustNewConstMetric(collector.crashed, prometheus.CounterValue, value, server.Name, server.Uuid)
-							}
-						}
-					}
-				}
-			}
 			// Docker Log collection
 			line, err := collector.dockerClient.FindLog(server.Uuid, "ServerPerf")
 			if err != nil {
@@ -319,6 +340,50 @@ func (collector *asaCollector) Collect(ch chan<- prometheus.Metric) {
 								ch <- prometheus.MustNewConstMetric(collector.hardFaultsPerSec, prometheus.GaugeValue, val, server.Name, server.Uuid)
 							case "outKBps":
 								ch <- prometheus.MustNewConstMetric(collector.outKBps, prometheus.GaugeValue, val, server.Name, server.Uuid)
+							}
+						}
+					}
+				}
+			}
+			// Pelican API resources collection
+			resourcesresponse, err := collector.client.GetResources(server.Uuid)
+			if err != nil {
+				log.Warn(err)
+			} else {
+				ch <- prometheus.MustNewConstMetric(collector.uptimeSeconds, prometheus.CounterValue, float64(resourcesresponse.Attributes.Resources.Uptime), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.memoryBytes, prometheus.GaugeValue, float64(resourcesresponse.Attributes.Resources.MemoryBytes), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.cpuAbsolute, prometheus.GaugeValue, float64(resourcesresponse.Attributes.Resources.CpuAbsolute), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.diskBytes, prometheus.GaugeValue, float64(resourcesresponse.Attributes.Resources.DiskBytes), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.networkRxBytes, prometheus.CounterValue, float64(resourcesresponse.Attributes.Resources.NetworkRxBytes), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.networkTxBytes, prometheus.CounterValue, float64(resourcesresponse.Attributes.Resources.NetworkTxBytes), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.diskIoReadBytes, prometheus.CounterValue, float64(resourcesresponse.Attributes.Resources.DiskIoReadBytes), server.Name, server.Uuid)
+				ch <- prometheus.MustNewConstMetric(collector.diskIoWriteBytes, prometheus.CounterValue, float64(resourcesresponse.Attributes.Resources.DiskIoWriteBytes), server.Name, server.Uuid)
+			}
+			// ServerMetrics file collection
+			listresponse, err := collector.client.ListFiles(server.Uuid, "ShooterGame/Saved/ServerMetrics")
+			if err != nil {
+				log.Warn(err)
+			}
+			for _, file := range listresponse.Data {
+				fileresponse, err := collector.client.ReadFile(server.Uuid, "ShooterGame/Saved/ServerMetrics/"+file.Attributes.Name)
+				if err != nil {
+					log.Warn(err)
+				}
+
+				for _, line := range strings.Split(string(fileresponse.content), "\n") {
+					metric := strings.Split(line, "=")
+					if len(metric) == 2 {
+						value, err := strconv.ParseFloat(metric[1], 64)
+						if err == nil {
+							switch metric[0] {
+							case "Players":
+								ch <- prometheus.MustNewConstMetric(collector.players, prometheus.GaugeValue, value, server.Name, server.Uuid)
+							case "PeakPlayers":
+								ch <- prometheus.MustNewConstMetric(collector.peakPlayers, prometheus.CounterValue, value, server.Name, server.Uuid)
+							case "PlayerHours":
+								ch <- prometheus.MustNewConstMetric(collector.playerHours, prometheus.CounterValue, value, server.Name, server.Uuid)
+							case "Crashed":
+								ch <- prometheus.MustNewConstMetric(collector.crashed, prometheus.CounterValue, value, server.Name, server.Uuid)
 							}
 						}
 					}

@@ -52,7 +52,7 @@ func NewDockerClient(tail_length string) *DockerClient {
 
 // check if container (server) is up
 func (dockerClient *DockerClient) IsUp(container_name string) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	result, err := dockerClient.Client.ContainerInspect(ctx, container_name, client.ContainerInspectOptions{Size: false})
 	if err != nil {

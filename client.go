@@ -33,6 +33,24 @@ type (
 		Data   []File `json:"data"`
 	}
 
+	ResourcesResponse struct {
+		Object     string `json:"object"`
+		Attributes struct {
+			CurrentState string `json:"current_state"`
+			IsSuspended  bool   `json:"is_suspended"`
+			Resources    struct {
+				MemoryBytes      int64   `json:"memory_bytes"`
+				CpuAbsolute      float64 `json:"cpu_absolute"`
+				DiskBytes        int64   `json:"disk_bytes"`
+				NetworkRxBytes   int64   `json:"network_rx_bytes"`
+				NetworkTxBytes   int64   `json:"network_tx_bytes"`
+				DiskIoReadBytes  int64   `json:"disk_io_read_bytes"`
+				DiskIoWriteBytes int64   `json:"disk_io_write_bytes"`
+				Uptime           int64   `json:"uptime"`
+			} `json:"resources"`
+		} `json:"attributes"`
+	}
+
 	File struct {
 		Object     string `json:"object"`
 		Attributes struct {
@@ -79,7 +97,9 @@ func (c *APIClient) makeRequest(endpoint string, accept_type string, args url.Va
 	}
 	req.Header.Add("Authorization", "Bearer "+c.apiKey)
 	req.Header.Add("Accept", accept_type)
-	req.URL.RawQuery = args.Encode()
+	if args != nil {
+		req.URL.RawQuery = args.Encode()
+	}
 
 	res, err := c.c.Do(req)
 	if err != nil {
@@ -144,4 +164,20 @@ func (c *APIClient) ReadFile(uuid string, file string) (ReadResponse, error) {
 	fileResponse.content = string(response.Body)
 
 	return fileResponse, nil
+}
+
+// show server resource consumption
+func (c *APIClient) GetResources(uuid string) (ResourcesResponse, error) {
+	var response Response
+
+	if err := c.makeRequest(fmt.Sprintf("/api/client/servers/%s/resources", uuid), "application/json", nil, &response); err != nil {
+		return ResourcesResponse{}, errors.WithMessage(err, "failed to make get resources request")
+	}
+
+	var resourcesResponse ResourcesResponse
+	if err := json.Unmarshal(response.Body, &resourcesResponse); err != nil {
+		return ResourcesResponse{}, errors.WithMessage(err, "failed to deserialize get resources response")
+	}
+
+	return resourcesResponse, nil
 }
